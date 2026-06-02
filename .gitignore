@@ -1,0 +1,32 @@
+# Build outputs
+build/
+out/
+cmake-build-*/
+bin/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# IDE
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Binaries & objects under build trees only (Third-Party vendored libs are tracked)
+/build/**/*.exe
+/build/**/*.dll
+/build/**/*.o
+/build/**/*.obj
+/build/**/*.a
+*.pdb
+*.ilk
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
