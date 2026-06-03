@@ -24,23 +24,26 @@ void MyLearnVulkanApplication::MainLoop()
 
 void MyLearnVulkanApplication::Cleanup()
 {
-    vkDestroySemaphore(m_Device, m_ImageAvailableSemaphore, nullptr);
-    vkDestroySemaphore(m_Device, m_RenderFinishedSemaphore, nullptr);
-    vkDestroyFence(m_Device, m_InFlightFence, nullptr);
+    CleanupSwapChain();
+
+    vkDestroyPipeline(m_Device, m_GraphicsPipeline, nullptr);
+    vkDestroyPipelineLayout(m_Device, m_PipelineLayout, nullptr);
+
+    vkDestroyRenderPass(m_Device, m_RenderPass, nullptr);
+
+    for(int i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
+    {
+        vkDestroySemaphore(m_Device, m_ImageAvailableSemaphores[i], nullptr);
+        vkDestroySemaphore(m_Device, m_RenderFinishedSemaphores[i], nullptr);
+        vkDestroyFence(m_Device, m_InFlightFences[i], nullptr);
+    }
     vkDestroyCommandPool(m_Device, m_CommandPool, nullptr);
     for(auto framebuffer : m_SwapChainFramebuffers)
     {
         vkDestroyFramebuffer(m_Device, framebuffer, nullptr);
     }
-    vkDestroyPipeline(m_Device, m_GraphicsPipeline, nullptr);
-    vkDestroyPipelineLayout(m_Device, m_PipelineLayout, nullptr);
-    vkDestroyRenderPass(m_Device, m_RenderPass, nullptr);
 
-    for(auto imageView : m_SwapChainImageViews)
-    {
-        vkDestroyImageView(m_Device, imageView, nullptr);
-    }
-    vkDestroySwapchainKHR(m_Device, m_SwapChain, nullptr);
+
     vkDestroyDevice(m_Device, nullptr);
     if(enableValidationLayers)
     {
@@ -48,6 +51,7 @@ void MyLearnVulkanApplication::Cleanup()
     }
     vkDestroySurfaceKHR(m_Instance, m_Surface, nullptr);
     vkDestroyInstance(m_Instance, nullptr);
+
     glfwDestroyWindow(m_Window);
     glfwTerminate();
 }
@@ -79,7 +83,7 @@ void MyLearnVulkanApplication::InitVulkan()
     CreateGraphicsPipeline();
     CreateFramebuffers();
     CreateCommandPool();
-    CreateCommandBuffer();
+    CreateCommandBuffers();
     CreateSyncObjects();
 }
 
@@ -411,6 +415,39 @@ void MyLearnVulkanApplication::CreateSwapChain()
     std::cout << "Swap chain created successfully" << std::endl;
 }
 
+void MyLearnVulkanApplication::CleanupSwapChain()
+{
+    for(auto framebuffer : m_SwapChainFramebuffers)
+    {
+        vkDestroyFramebuffer(m_Device, framebuffer, nullptr);
+    }
+    for(auto imageView : m_SwapChainImageViews)
+    {
+        vkDestroyImageView(m_Device, imageView, nullptr);
+    }
+    vkDestroySwapchainKHR(m_Device, m_SwapChain, nullptr);
+}
+
+void MyLearnVulkanApplication::RecreateSwapChain()
+{
+    int width = 0;
+    int height = 0;
+    glfwGetFramebufferSize(m_Window, &width, &height);
+    while(width == 0 || height == 0)
+    {
+        glfwGetFramebufferSize(m_Window, &width, &height);
+        glfwWaitEvents();
+    }
+    vkDeviceWaitIdle(m_Device);
+
+    CleanupSwapChain();
+
+    CreateSwapChain();
+    CreateImageViews();
+    CreateRenderPass();
+    CreateGraphicsPipeline();
+}
+
 void MyLearnVulkanApplication::CreateImageViews()
 {
     m_SwapChainImageViews.resize(m_SwapChainImages.size());
@@ -661,14 +698,16 @@ void MyLearnVulkanApplication::CreateCommandPool()
     std::cout << "Command pool created successfully" << std::endl;
 }
 
-void MyLearnVulkanApplication::CreateCommandBuffer()
+void MyLearnVulkanApplication::CreateCommandBuffers()
 {
+    m_CommandBuffers.resize(MAX_FRAMES_IN_FLIGHT);
+
     VkCommandBufferAllocateInfo allocInfo = {};
     allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocInfo.commandPool = m_CommandPool;
     allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocInfo.commandBufferCount = 1;
-    VkResult result = vkAllocateCommandBuffers(m_Device, &allocInfo, &m_CommandBuffer);
+    allocInfo.commandBufferCount = m_CommandBuffers.size();
+    VkResult result = vkAllocateCommandBuffers(m_Device, &allocInfo, m_CommandBuffers.data());
     if(result != VK_SUCCESS)
     {
         throw std::runtime_error("failed to create command buffer!");
@@ -677,6 +716,10 @@ void MyLearnVulkanApplication::CreateCommandBuffer()
 
 void MyLearnVulkanApplication::CreateSyncObjects()
 {
+    m_ImageAvailableSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
+    m_RenderFinishedSemaphores.resize(MAX_FRAMES_IN_FLIGHT);
+    m_InFlightFences.resize(MAX_FRAMES_IN_FLIGHT);
+
     VkSemaphoreCreateInfo semaphoreInfo = {};
     semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
 
@@ -684,11 +727,14 @@ void MyLearnVulkanApplication::CreateSyncObjects()
     fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 
-    if(vkCreateSemaphore(m_Device, &semaphoreInfo, nullptr, &m_ImageAvailableSemaphore) != VK_SUCCESS ||
-    vkCreateSemaphore(m_Device, &semaphoreInfo, nullptr, &m_RenderFinishedSemaphore) != VK_SUCCESS ||
-    vkCreateFence(m_Device, &fenceInfo, nullptr, &m_InFlightFence) != VK_SUCCESS)
+    for(int i = 0; i < MAX_FRAMES_IN_FLIGHT; i++)
     {
-        throw std::runtime_error("failed to create sync objects!");
+        if(vkCreateSemaphore(m_Device, &semaphoreInfo, nullptr, &m_ImageAvailableSemaphores[i]) != VK_SUCCESS ||
+        vkCreateSemaphore(m_Device, &semaphoreInfo, nullptr, &m_RenderFinishedSemaphores[i]) != VK_SUCCESS ||
+        vkCreateFence(m_Device, &fenceInfo, nullptr, &m_InFlightFences[i]) != VK_SUCCESS)
+        {
+            throw std::runtime_error("failed to create sync objects!");
+        }
     }
 }
 
@@ -744,37 +790,41 @@ void MyLearnVulkanApplication::RecordCommandBuffer(VkCommandBuffer commandBuffer
     {
         throw std::runtime_error("failed to end recording command buffer!");
     }
-    std::cout << "Command buffer recorded successfully" << std::endl;
 }
 
 void MyLearnVulkanApplication::DrawFrame()
 {
-    vkWaitForFences(m_Device, 1, &m_InFlightFence, VK_TRUE, UINT64_MAX);
+    vkWaitForFences(m_Device, 1, &m_InFlightFences[m_CurrentFrame], VK_TRUE, UINT64_MAX);
     uint32_t imageIndex;
-    VkResult result = vkAcquireNextImageKHR(m_Device, m_SwapChain, UINT64_MAX, m_ImageAvailableSemaphore, VK_NULL_HANDLE, &imageIndex);
-    if(result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
+    VkResult result = vkAcquireNextImageKHR(m_Device, m_SwapChain, UINT64_MAX, m_ImageAvailableSemaphores[m_CurrentFrame], VK_NULL_HANDLE, &imageIndex);
+    if(result == VK_ERROR_OUT_OF_DATE_KHR)
+    {
+        RecreateSwapChain();
+        return;
+    }
+    else if(result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
     {
         throw std::runtime_error("failed to acquire next image!");
     }
-    vkResetFences(m_Device, 1, &m_InFlightFence);
-    vkResetCommandBuffer(m_CommandBuffer, 0);
-    RecordCommandBuffer(m_CommandBuffer, imageIndex);
+    vkResetFences(m_Device, 1, &m_InFlightFences[m_CurrentFrame]);
+    vkResetCommandBuffer(m_CommandBuffers[m_CurrentFrame], 0);
+    RecordCommandBuffer(m_CommandBuffers[m_CurrentFrame], imageIndex);
 
     VkSubmitInfo submitInfo = {};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 
-    VkSemaphore waitSemaphores[] = {m_ImageAvailableSemaphore};
+    VkSemaphore waitSemaphores[] = {m_ImageAvailableSemaphores[m_CurrentFrame]};
     VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
     submitInfo.waitSemaphoreCount = 1;
     submitInfo.pWaitSemaphores = waitSemaphores;
     submitInfo.pWaitDstStageMask = waitStages;
     submitInfo.commandBufferCount = 1;
-    submitInfo.pCommandBuffers = &m_CommandBuffer;
+    submitInfo.pCommandBuffers = &m_CommandBuffers[m_CurrentFrame];
 
-    VkSemaphore signalSemaphores[] = {m_RenderFinishedSemaphore};
+    VkSemaphore signalSemaphores[] = {m_RenderFinishedSemaphores[m_CurrentFrame]};
     submitInfo.signalSemaphoreCount = 1;
     submitInfo.pSignalSemaphores = signalSemaphores;
-    result = vkQueueSubmit(m_GraphicsQueue, 1, &submitInfo, m_InFlightFence);
+    result = vkQueueSubmit(m_GraphicsQueue, 1, &submitInfo, m_InFlightFences[m_CurrentFrame]);
     if(result != VK_SUCCESS)
     {
         throw std::runtime_error("failed to submit draw command buffer!");
@@ -793,4 +843,6 @@ void MyLearnVulkanApplication::DrawFrame()
     {
         throw std::runtime_error("failed to present image!");
     }
+
+    m_CurrentFrame = (m_CurrentFrame + 1) % MAX_FRAMES_IN_FLIGHT;
 }

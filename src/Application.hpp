@@ -20,7 +20,7 @@
 #include <iostream>
 #include <optional>
 
-
+const int MAX_FRAMES_IN_FLIGHT = 2;
 const uint32_t WIDTH = 800;
 const uint32_t HEIGHT = 600;
 
@@ -124,7 +124,10 @@ private:
     bool IsDeviceSuitable(VkPhysicalDevice device);
 
     void CreateLogicalDevice();
+
     void CreateSwapChain();
+    void CleanupSwapChain();
+    void RecreateSwapChain();
 
     VkSurfaceFormatKHR ChooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& availableFormats);
     VkPresentModeKHR ChooseSwapPresentMode(const std::vector<VkPresentModeKHR>& availablePresentModes);
@@ -138,7 +141,7 @@ private:
     void CreateFramebuffers();
 
     void CreateCommandPool();
-    void CreateCommandBuffer();
+    void CreateCommandBuffers();
 
     void CreateSyncObjects();
 
@@ -146,6 +149,8 @@ private:
 
     void DrawFrame();
   private:
+
+    uint32_t m_CurrentFrame = 0;
 
     GLFWwindow* m_Window = nullptr;
 
@@ -171,9 +176,9 @@ private:
     VkQueue m_PresentQueue = nullptr;
 
     VkCommandPool m_CommandPool = nullptr;
-    VkCommandBuffer m_CommandBuffer = nullptr;
+    std::vector<VkCommandBuffer> m_CommandBuffers;
 
-    VkSemaphore m_ImageAvailableSemaphore = nullptr;
-    VkSemaphore m_RenderFinishedSemaphore = nullptr;
-    VkFence m_InFlightFence = nullptr;
+    std::vector<VkSemaphore> m_ImageAvailableSemaphores;
+    std::vector<VkSemaphore> m_RenderFinishedSemaphores;
+    std::vector<VkFence> m_InFlightFences;
 };
